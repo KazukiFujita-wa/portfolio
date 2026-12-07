@@ -2,26 +2,64 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>連絡</title>
+  <script>try{if(sessionStorage.getItem('kf-loader-seen'))document.documentElement.classList.add('no-loader')}catch(e){}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=DotGothic16&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>連絡先</h1>
-    <nav>
-      <ul>
-        <li><a href="index.html">ホーム</a></li>
-        <li><a href="portfolio.html">ポートフォリオ</a></li>
-        <li><a href="about.html">自己紹介</a></li>
-        <li><a href="contact.html">連絡</a></li>
-      </ul>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z"/></symbol>
+  </svg>
+
+  <div class="loader" aria-hidden="true">
+    <div class="loader-logo">れんらく<small>NOW LOADING…</small></div>
+    <div class="loader-bar"><span></span></div>
+  </div>
+
+  <header class="statusbar">
+    <span class="sig" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <a class="brand" href="portfolio.html">KF-PORTFOLIO</a>
+    <nav aria-label="メインメニュー">
+      <a href="portfolio.html">さくひん</a>
+      <a href="about.html">プロフィール</a>
+      <a href="contact.html" aria-current="page">れんらく</a>
     </nav>
+    <span class="clock" aria-hidden="true">--:--</span>
+    <span class="batt" aria-hidden="true"><i></i></span>
   </header>
-  <main>
-    <p>お問い合わせは、<a href="mailto:mentaianko@gmail.com">Gmailでご連絡ください</a>。</p>
+
+  <main class="wrap">
+    <section class="contact-box">
+      <svg class="spark gold" style="left:4%;top:-10px;width:40px;height:40px" aria-hidden="true"><use href="#spark"/></svg>
+      <svg class="spark s2" style="right:6%;top:30px" aria-hidden="true"><use href="#spark"/></svg>
+      <span class="chrome sec-head" style="display:block;margin:0"><span class="en" aria-hidden="true">CONTACT</span></span>
+      <h1>連絡先</h1>
+      <div class="rpg">
+        <p>おといあわせは メールで うけつけています。</p>
+        <ul class="rpg-menu">
+          <li><a href="mailto:mentaianko@gmail.com">Gmailでれんらくする</a></li>
+          <li><a href="portfolio.html">さくひんをみる</a></li>
+        </ul>
+      </div>
+    </section>
   </main>
-  <footer>
-    &copy; 2025 Kazuki Fujita
+
+  <footer class="site-footer" aria-label="連絡先">
+    <div class="dock">
+      <p>まずはお気軽にご相談ください。</p>
+      <nav>
+        <a href="mailto:mentaianko@gmail.com">メール</a>
+        <a href="https://twitter.com/fujitawaki">X</a>
+        <a href="https://github.com/KazukiFujita-wa">GitHub</a>
+      </nav>
+    </div>
+    <p class="copy">&copy; 2025 Kazuki Fujita</p>
   </footer>
+
+  <script src="site.js"></script>
 </body>
 </html>

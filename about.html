@@ -4,54 +4,94 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>プロフィール - 中立なIT伴走パートナー</title>
+  <script>try{if(sessionStorage.getItem('kf-loader-seen'))document.documentElement.classList.add('no-loader')}catch(e){}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=DotGothic16&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="container">
-    <section class="profile-card">
-      <div class="avatar-wrap">
-        <img src="FBB04710034.jpg" alt="プロフィール写真" class="avatar">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z"/></symbol>
+  </svg>
+
+  <div class="loader" aria-hidden="true">
+    <div class="loader-logo">プロフィール<small>NOW LOADING…</small></div>
+    <div class="loader-bar"><span></span></div>
+  </div>
+
+  <header class="statusbar">
+    <span class="sig" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <a class="brand" href="portfolio.html">KF-PORTFOLIO</a>
+    <nav aria-label="メインメニュー">
+      <a href="portfolio.html">さくひん</a>
+      <a href="about.html" aria-current="page">プロフィール</a>
+      <a href="contact.html">れんらく</a>
+    </nav>
+    <span class="clock" aria-hidden="true">--:--</span>
+    <span class="batt" aria-hidden="true"><i></i></span>
+  </header>
+
+  <main class="wrap">
+    <section class="profile">
+      <div class="phone">
+        <div class="phone-screen">
+          <img src="FBB04710034.jpg" alt="プロフィール写真">
+          <div class="rpg">
+            <p>▶ ふじた が あらわれた！</p>
+          </div>
+        </div>
+        <div class="phone-dock" aria-hidden="true"><i></i><i></i><i></i></div>
+        <svg class="spark gold" style="right:-22px;top:-18px;width:44px;height:44px" aria-hidden="true"><use href="#spark"/></svg>
+        <svg class="spark s2" style="left:-26px;bottom:60px" aria-hidden="true"><use href="#spark"/></svg>
       </div>
-      <div class="profile-body">
-        <h1 class="name">中立で包容力のあるIT伴走パートナー</h1>
+
+      <div>
+        <div class="sec-head" style="margin-bottom:14px">
+          <span class="en chrome" aria-hidden="true">PROFILE</span>
+        </div>
+        <h1>中立で包容力のある<br>IT伴走パートナー</h1>
         <p class="lead">「どちらも正しい」を前提に、ITと業務改善の最適な組み合わせを提案します。</p>
 
-        <div class="meta">
-          <p>経歴：経理 → 営業 → エンジニア（Laravel / PHP / C#）。</p>
-          <p>個人開発：Laravelで家庭菜園アプリを開発中。</p>
-          <p>好きなもの：銀河高原ビールをこよなく愛するひと 🍺</p>
+        <div class="status">
+          <h2>STATUS</h2>
+          <dl>
+            <dt>けいれき</dt><dd>経理 → 営業 → エンジニア（Laravel / PHP / C#）</dd>
+            <dt>こじん開発</dt><dd>Laravelで家庭菜園アプリを開発中</dd>
+            <dt>すきなもの</dt><dd>銀河高原ビールをこよなく愛するひと 🍺</dd>
+          </dl>
         </div>
-
-        <section class="philosophy">
-          <h2>伴走型サポートについて</h2>
-          <p>導入して終わりではなく、運用・改善まで寄り添います。特定ベンダーに偏らず、現場と数字を見て「最適な組み合わせ」を一緒に探します。</p>
-          <ul>
-            <li>ヒアリング重視：現場の声を大切にします</li>
-            <li>数字で提案：経理経験を活かした根拠ある改善案</li>
-            <li>実装・運用支援：簡易ツールのプロトタイプから運用まで対応</li>
-          </ul>
-        </section>
-
-        <nav class="actions">
-          <a class="btn" href="portfolio.html">ポートフォリオを見る</a>
-          <a class="btn outline" href="#contact">相談・連絡する</a>
-        </nav>
       </div>
     </section>
 
+    <section class="philosophy frame">
+      <h2>伴走型サポートについて</h2>
+      <p>導入して終わりではなく、運用・改善まで寄り添います。特定ベンダーに偏らず、現場と数字を見て「最適な組み合わせ」を一緒に探します。</p>
+      <ul>
+        <li><b>ヒアリング重視</b>現場の声を大切にします</li>
+        <li><b>数字で提案</b>経理経験を活かした根拠ある改善案</li>
+        <li><b>実装・運用支援</b>簡易ツールのプロトタイプから運用まで対応</li>
+      </ul>
+    </section>
+
+    <nav class="actions">
+      <a class="btn" href="portfolio.html">ポートフォリオを見る</a>
+      <a class="btn outline" href="#contact">相談・連絡する</a>
+    </nav>
   </main>
 
   <footer class="site-footer" id="contact" aria-label="連絡先">
-    <div class="footer-inner">
-      <div class="contact-left">
-        <p>まずはお気軽にご相談ください。</p>
-      </div>
-      <div class="contact-right">
-        <a href="mailto:mentaianko@gmail.com" class="footer-link">メール</a>
-        <a href="https://twitter.com/fujitawaki" class="footer-link">X（旧Twitter）</a>
-        <a href="https://github.com/KazukiFujita-wa" class="footer-link">GitHub</a>
-      </div>
+    <div class="dock">
+      <p>まずはお気軽にご相談ください。</p>
+      <nav>
+        <a href="mailto:mentaianko@gmail.com">メール</a>
+        <a href="https://twitter.com/fujitawaki">X</a>
+        <a href="https://github.com/KazukiFujita-wa">GitHub</a>
+      </nav>
     </div>
+    <p class="copy">&copy; 2025 Kazuki Fujita</p>
   </footer>
+
+  <script src="site.js"></script>
 </body>
 </html>

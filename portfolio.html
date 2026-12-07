@@ -4,97 +4,207 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>ポートフォリオ - 中立で包容力のあるIT伴走パートナー</title>
+  <script>try{if(sessionStorage.getItem('kf-loader-seen'))document.documentElement.classList.add('no-loader')}catch(e){}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=DotGothic16&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="container">
-    <header class="portfolio-header">
-      <h1>ポートフォリオ</h1>
-      <p class="subtitle">できることと実績の一覧（概要）</p>
-    </header>
+  <!-- キラッと星（使い回し用） -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z"/></symbol>
+  </svg>
 
-    <section class="skills">
-      <h2>スキル</h2>
-      <div class="skill-list">
-        <span class="skill">HTML</span>
-        <span class="skill">CSS</span>
-        <span class="skill">PHP</span>
-        <span class="skill">C#</span>
-        <span class="skill">Laravel</span>
-        <span class="skill">DataSpider</span>
-        <span class="skill">OutSystems</span>
+  <div class="loader" aria-hidden="true">
+    <div class="loader-logo">ポートフォリオ<small>NOW LOADING…</small></div>
+    <div class="loader-bar"><span></span></div>
+  </div>
+
+  <header class="statusbar">
+    <span class="sig" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <a class="brand" href="portfolio.html">KF-PORTFOLIO</a>
+    <nav aria-label="メインメニュー">
+      <a href="portfolio.html" aria-current="page">さくひん</a>
+      <a href="about.html">プロフィール</a>
+      <a href="contact.html">れんらく</a>
+    </nav>
+    <span class="clock" aria-hidden="true">--:--</span>
+    <span class="batt" aria-hidden="true"><i></i></span>
+  </header>
+
+  <main>
+    <section class="hero">
+      <span class="side-logo l chrome" aria-hidden="true">PORTFOLIO</span>
+      <span class="side-logo r magenta-outline" aria-hidden="true">PORTFOLIO</span>
+      <svg class="spark" style="left:14%;top:70px" aria-hidden="true"><use href="#spark"/></svg>
+      <svg class="spark s2 gold" style="right:16%;top:150px;width:44px;height:44px" aria-hidden="true"><use href="#spark"/></svg>
+      <svg class="spark s3" style="right:12%;bottom:70px;width:24px;height:24px" aria-hidden="true"><use href="#spark"/></svg>
+
+      <span class="hero-kicker">IT伴走パートナー</span>
+      <div class="title-slab"><h1>ポートフォリオ</h1></div>
+      <div class="title-en"><span>KAZUKI FUJITA</span><span>WORKS &amp; SKILLS!!</span></div>
+      <p class="hero-lead">できることと実績の一覧（概要）です。<br><mark>現場と数字</mark>を見ながら、ITと業務改善の最適な組み合わせを一緒に探します。</p>
+
+      <div class="rpg">
+        <p><span class="typing">どの せかいを のぞいてみる？</span></p>
+        <ul class="rpg-menu">
+          <li><a href="#works">さくひん</a></li>
+          <li><a href="#skills">スキル</a></li>
+          <li><a href="about.html">プロフィール</a></li>
+          <li><a href="contact.html">れんらく</a></li>
+        </ul>
       </div>
     </section>
 
-    <section class="works">
-      <h2>制作・担当したもの</h2>
+    <div class="led-board" aria-hidden="true">
+      <div class="led-track">
+        <span>★ 中立で包容力のあるIT伴走パートナー ★ HTML / CSS / PHP / C# / Laravel / DataSpider / OutSystems ★ ご相談おまちしてます</span>
+        <span>★ 中立で包容力のあるIT伴走パートナー ★ HTML / CSS / PHP / C# / Laravel / DataSpider / OutSystems ★ ご相談おまちしてます</span>
+      </div>
+    </div>
 
-      <article class="work">
-        <h3>人材系企業HP</h3>
-        <p>技術：HTML / CSS / javascript<br>概要：人材系の企業HPを想定して作成しました。</p>
-        <p class="work-links">（<a href="/portfolio-site/index.html">クリックで確認する</a>）</p>
-      </article>
-
-      <article class="work">
-        <h3>ヘアサロンHP</h3>
-        <p>技術：HTML / CSS / javascript<br>概要：20～30代女性をターゲットとしたヘアサロンのHPを作成しました。</p>
-        <p class="work-links">（<a href="/portfolio-cut-salon/index.html">クリックで確認する</a>）</p>
-      </article>
-
-      <article class="work">
-        <h3>リアルタイム天気</h3>
-        <p>技術：HTML / CSS / javascript<br>天気取得APIを使用して、リアルタイムの天気が検索できるサービスを作成しました。</p>
-        <p class="work-links">（<a href="https://fujitawaki.pages.dev/weather-dashboard/index.html">クリックで確認する</a>）</p>
-      </article>
-
-      <article class="work">
-        <h3>2対2サッカーゲーム</h3>
-        <p>技術：HTML / CSS / javascript（Canvas）<br>概要：ブラウザで遊べる2対2のサッカーゲームを作成しました。選手は自動で動き、パス・シュート・スライディングをボタンで操作します。チームカラーは6色から選択できます。</p>
-        <p class="work-links">（<a href="/soccer-2v2/index.html">クリックで確認する</a>）</p>
-      </article>
-
-      <article class="work">
-        <h3>家庭菜園収支管理アプリ</h3>
-        <p>技術：Laravel / PHP / MySQL<br>役割：設計・実装・UI・運用設計<br>概要：家庭菜園の収穫記録、支出・収益の可視化機能を提供するWebアプリ。現在個人で開発中。</p>
-        <!-- <p class="work-links">（<a href="#">GitHub</a> / <a href="#">デモ</a>）</p> -->
-      </article>
-
-      <article class="work">
-        <h3>フィットネスジム向け管理画面</h3>
-        <p>技術：C#, PHP<br>役割：画面作成・API連携・テスト<br>概要：スタッフ向け管理画面、会員向け会員画面の実装。UI改善と運用サポートに関与。</p>
-      </article>
-
-      <article class="work">
-        <h3>医療系メディアのページ作成</h3>
-        <p>技術：HTML, CSS<br>役割：記事ページの作成・アクセシビリティ考慮<br>概要：医療情報の正確性に留意しつつ、読みやすさを重視したページを作成。</p>
-      </article>
-
-      <article class="work">
-        <h3>ローコードでの業務自動化プロジェクト</h3>
-        <p>技術：DataSpider, OutSystems<br>役割：設計・開発・テスト<br>概要：FAXをPDFに変換し、関係部署が取得できる仕組みの構築。</p>
-      </article>
-
-      <p class="note">※ 実務案件は守秘義務の都合で詳細は非公開にしています。個別に相談ください。</p>
-
-      <nav class="actions">
-        <a class="btn" href="about.html">プロフィールに戻る</a>
-        <a class="btn outline" href="#contact">連絡する</a>
-      </nav>
+    <section class="sec" id="skills">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="en chrome" aria-hidden="true">SKILL</span>
+          <h2>スキル</h2>
+        </div>
+        <ul class="stickers" style="padding:0;margin:0;list-style:none">
+          <li class="sticker">HTML</li>
+          <li class="sticker">CSS</li>
+          <li class="sticker">PHP</li>
+          <li class="sticker">C#</li>
+          <li class="sticker">Laravel</li>
+          <li class="sticker">DataSpider</li>
+          <li class="sticker">OutSystems</li>
+        </ul>
+      </div>
     </section>
 
+    <section class="sec" id="works">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="en chrome" aria-hidden="true">WORKS</span>
+          <h2>制作・担当したもの</h2>
+        </div>
+
+        <div class="windows">
+          <article class="win">
+            <span class="num">No.01</span>
+            <div class="win-bar">corporate.html<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div class="win-body">
+              <h3>人材系企業HP</h3>
+              <ul class="tags"><li>HTML</li><li>CSS</li><li>javascript</li></ul>
+              <p>人材系の企業HPを想定して作成しました。</p>
+              <a class="btn-peek" href="/portfolio-site/index.html"><span class="cur">▶</span>のぞいてみる</a>
+            </div>
+          </article>
+
+          <article class="win">
+            <span class="num">No.02</span>
+            <div class="win-bar">salon.html<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div class="win-body">
+              <h3>ヘアサロンHP</h3>
+              <ul class="tags"><li>HTML</li><li>CSS</li><li>javascript</li></ul>
+              <p>20～30代女性をターゲットとしたヘアサロンのHPを作成しました。</p>
+              <a class="btn-peek" href="/portfolio-cut-salon/index.html"><span class="cur">▶</span>のぞいてみる</a>
+            </div>
+          </article>
+
+          <article class="win">
+            <span class="num">No.03</span>
+            <div class="win-bar">weather.exe<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div class="win-body">
+              <h3>リアルタイム天気</h3>
+              <ul class="tags"><li>HTML</li><li>CSS</li><li>javascript</li><li>API</li></ul>
+              <p>天気取得APIを使用して、リアルタイムの天気が検索できるサービスを作成しました。</p>
+              <a class="btn-peek" href="https://fujitawaki.pages.dev/weather-dashboard/index.html"><span class="cur">▶</span>のぞいてみる</a>
+            </div>
+          </article>
+
+          <article class="win">
+            <span class="num">No.04</span>
+            <div class="win-bar">soccer2v2.exe<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div class="win-body">
+              <h3>2対2サッカーゲーム</h3>
+              <ul class="tags"><li>HTML</li><li>CSS</li><li>javascript</li><li>Canvas</li></ul>
+              <p>ブラウザで遊べる2対2のサッカーゲームを作成しました。選手は自動で動き、パス・シュート・スライディングをボタンで操作します。チームカラーは6色から選択できます。</p>
+              <a class="btn-peek" href="/soccer-2v2/index.html"><span class="cur">▶</span>あそんでみる</a>
+            </div>
+          </article>
+
+          <article class="win work-private">
+            <span class="num">No.05</span>
+            <div class="win-bar">garden_app<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div class="win-body">
+              <h3>家庭菜園収支管理アプリ</h3>
+              <ul class="tags"><li>Laravel</li><li>PHP</li><li>MySQL</li></ul>
+              <p class="role">役割：設計・実装・UI・運用設計</p>
+              <p>家庭菜園の収穫記録、支出・収益の可視化機能を提供するWebアプリ。現在個人で開発中。</p>
+              <span class="stamp">開発中</span>
+            </div>
+          </article>
+
+          <article class="win work-private">
+            <span class="num">No.06</span>
+            <div class="win-bar">gym_admin<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div class="win-body">
+              <h3>フィットネスジム向け管理画面</h3>
+              <ul class="tags"><li>C#</li><li>PHP</li></ul>
+              <p class="role">役割：画面作成・API連携・テスト</p>
+              <p>スタッフ向け管理画面、会員向け会員画面の実装。UI改善と運用サポートに関与。</p>
+              <span class="stamp">実務</span>
+            </div>
+          </article>
+
+          <article class="win work-private">
+            <span class="num">No.07</span>
+            <div class="win-bar">medical_media<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div class="win-body">
+              <h3>医療系メディアのページ作成</h3>
+              <ul class="tags"><li>HTML</li><li>CSS</li></ul>
+              <p class="role">役割：記事ページの作成・アクセシビリティ考慮</p>
+              <p>医療情報の正確性に留意しつつ、読みやすさを重視したページを作成。</p>
+              <span class="stamp">実務</span>
+            </div>
+          </article>
+
+          <article class="win work-private">
+            <span class="num">No.08</span>
+            <div class="win-bar">lowcode_auto<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div class="win-body">
+              <h3>ローコードでの業務自動化プロジェクト</h3>
+              <ul class="tags"><li>DataSpider</li><li>OutSystems</li></ul>
+              <p class="role">役割：設計・開発・テスト</p>
+              <p>FAXをPDFに変換し、関係部署が取得できる仕組みの構築。</p>
+              <span class="stamp">実務</span>
+            </div>
+          </article>
+        </div>
+
+        <p class="note">※ 実務案件は守秘義務の都合で詳細は非公開にしています。個別に相談ください。</p>
+
+        <nav class="actions">
+          <a class="btn outline" href="about.html">プロフィールを見る</a>
+          <a class="btn" href="#contact">連絡する</a>
+        </nav>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer" id="contact" aria-label="連絡先">
-    <div class="footer-inner">
-      <div class="contact-left">
-        <p>まずはお気軽にご相談ください。</p>
-      </div>
-      <div class="contact-right">
-        <a href="mailto:mentaianko@gmail.com" class="footer-link">メール</a>
-        <a href="https://twitter.com/fujitawaki" class="footer-link">X（旧Twitter）</a>
-        <a href="https://github.com/KazukiFujita-wa" class="footer-link">GitHub</a>
-      </div>
+    <div class="dock">
+      <p>まずはお気軽にご相談ください。</p>
+      <nav>
+        <a href="mailto:mentaianko@gmail.com">メール</a>
+        <a href="https://twitter.com/fujitawaki">X</a>
+        <a href="https://github.com/KazukiFujita-wa">GitHub</a>
+      </nav>
     </div>
+    <p class="copy">&copy; 2025 Kazuki Fujita</p>
   </footer>
+
+  <script src="site.js"></script>
 </body>
 </html>
