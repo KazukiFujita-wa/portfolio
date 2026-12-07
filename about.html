@@ -36,7 +36,20 @@
     <section class="profile">
       <div class="phone">
         <div class="phone-screen">
-          <img src="FBB04710034.jpg" alt="プロフィール写真">
+          <img id="profile-photo" alt="プロフィール写真" width="900" height="675">
+          <script>
+            // 開くたびに2枚のうちどちらかをランダムに表示する
+            (function () {
+              var photos = [
+                { src: 'images/profile-1.jpg', pos: '35% center', alt: 'プロフィール写真（ハート型の料理を箸で持ってポーズ）' },
+                { src: 'images/profile-2.jpg', pos: '53% center', alt: 'プロフィール写真（大きな獅子頭の前で）' }
+              ];
+              var p = photos[Math.floor(Math.random() * photos.length)];
+              var img = document.getElementById('profile-photo');
+              img.src = p.src; img.alt = p.alt; img.style.objectPosition = p.pos;
+            })();
+          </script>
+          <noscript><img src="images/profile-1.jpg" alt="プロフィール写真" style="object-position:35% center"></noscript>
           <div class="rpg">
             <p>▶ ふじた が あらわれた！</p>
           </div>

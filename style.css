@@ -349,7 +349,7 @@ section{ position: relative; }
 .phone-screen{
   background: #2a2a2e; border-radius: 18px; overflow: hidden; border: 2px solid #555;
 }
-.phone-screen img{ width: 100%; aspect-ratio: 1; object-fit: cover; filter: saturate(1.1) contrast(1.05); }
+.phone-screen img{ width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; filter: saturate(1.1) contrast(1.05); }
 .phone-screen .rpg{ margin: 0; border-radius: 0; border-width: 3px 0 0; outline: none; box-shadow: none; font-size: 14px; padding: 10px 14px 12px; }
 .phone-dock{ display: flex; justify-content: space-around; padding-top: 14px; }
 .phone-dock i{ width: 40px; height: 22px; border-radius: 6px; background: #333; border: 2px solid #555; display: block; }
