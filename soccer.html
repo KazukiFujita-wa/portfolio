@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>2対2 サッカー</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #14201a; color: #fff;
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+  #wrap { position: relative; width: 100%; max-width: 960px; margin-top: 8px; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 8px; background: #2f8f3a; }
+  #controls { display: flex; gap: 14px; justify-content: center; margin: 14px 0; min-height: 72px; }
+  .btn {
+    font: inherit; font-size: 22px; font-weight: bold; color: #fff;
+    border: none; border-radius: 14px; padding: 16px 34px; cursor: pointer;
+    box-shadow: 0 5px 0 rgba(0,0,0,.35); min-width: 170px;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+  .pass { background: #2b7de9; }
+  .shoot { background: #e5532d; }
+  .slide { background: #8a3fd1; }
+  .btn small { display: block; font-size: 12px; font-weight: normal; opacity: .8; }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    background: rgba(0,0,0,.72); border-radius: 8px; text-align: center; padding: 16px;
+  }
+  .hidden { display: none !important; }
+  h1 { margin: 0; font-size: 34px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .label { width: 90px; text-align: right; font-weight: bold; }
+  .sw {
+    width: 46px; height: 46px; border-radius: 50%; border: 3px solid #555; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold;
+  }
+  .sw.sel { border-color: #fff; box-shadow: 0 0 0 3px #ffd54a; }
+  .sw.dis { opacity: .25; cursor: not-allowed; }
+  .start { background: #f2b616; color: #222; margin-top: 8px; }
+  .help { font-size: 14px; opacity: .85; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="960" height="600"></canvas>
+
+  <div id="menu" class="overlay">
+    <h1>⚽ 2対2 サッカー</h1>
+    <div class="row"><span class="label">あなた</span><div id="pick0" class="row"></div></div>
+    <div class="row"><span class="label">相手(CPU)</span><div id="pick1" class="row"></div></div>
+    <div class="help">
+      選手は自動で動きます（ボール保持中は相手ゴールへ、持っていない時はボールへ）。<br>
+      ボール保持中：<b>パス</b>（Zキー） / <b>シュート</b>（Xキー）<br>
+      ボールがない時：<b>スライディング</b>（Zキー）　※ 前半後半なし・2分間
+    </div>
+    <button class="btn start" id="startBtn">キックオフ！</button>
+  </div>
+
+  <div id="result" class="overlay hidden">
+    <h1 id="resultText"></h1>
+    <div id="resultScore" style="font-size:28px"></div>
+    <button class="btn start" id="againBtn">もう一度</button>
+    <button class="btn" style="background:#555" id="menuBtn">色を選び直す</button>
+  </div>
+</div>
+<div id="controls"></div>
+
+<script>
+// ===== 定数 =====
+const W = 960, H = 600;
+const L = 40, R = 920, T = 40, B = 560, CY = 300;
+const GH = 62;             // ゴール幅の半分
+const MATCH_TIME = 120;
+const PACE = 0.7;          // スライディング以外の動作の速さ（1 = 元の速さ）
+const RUN = 150 * PACE, DRIBBLE = 120 * PACE, SUPPORT = 135 * PACE;
+const SLIDE_SPD = 400, SLIDE_TIME = 0.35, SLIDE_CD = 1.4;
+const PASS_SPD = 440 * PACE, SHOT_SPD = 720 * PACE, NOPICK_SPD = 480 * PACE;
+const BALL_FRICTION = 1.1 * PACE; // 速さを落としてもボールの届く距離は同じ
+const PR = 13;             // 選手の半径
+const BR = PR;             // ボールの半径（選手と同じ）
+
+const COLORS = [
+  { name: '赤', c: '#e53935' }, { name: '青', c: '#1e5fd6' }, { name: '黄', c: '#f6c915' },
+  { name: '緑', c: '#1f8f3a' }, { name: '白', c: '#f5f5f5' }, { name: '黒', c: '#1d1d1d' },
+];
+const isLight = c => ['#f6c915', '#f5f5f5'].includes(c);
+
+// ===== 状態 =====
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let pick = [0, 1];
+let teamColor = ['#e53935', '#1e5fd6'];
+let state = 'menu';
+let players = [], ball, score, timeLeft, msg = '', msgT = 0, pendingKick = -1;
+let lastT = 0;
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ===== 色選択 =====
+function buildPickers() {
+  for (let t = 0; t < 2; t++) {
+    const el = document.getElementById('pick' + t);
+    el.innerHTML = '';
+    COLORS.forEach((col, i) => {
+      const d = document.createElement('div');
+      d.className = 'sw' + (pick[t] === i ? ' sel' : '') + (pick[1 - t] === i ? ' dis' : '');
+      d.style.background = col.c;
+      d.style.color = isLight(col.c) ? '#222' : '#fff';
+      d.textContent = col.name;
+      d.onclick = () => { if (pick[1 - t] !== i) { pick[t] = i; buildPickers(); } };
+      el.appendChild(d);
+    });
+  }
+}
+buildPickers();
+
+// ===== 試合の準備 =====
+function newGame() {
+  teamColor = [COLORS[pick[0]].c, COLORS[pick[1]].c];
+  score = [0, 0];
+  timeLeft = MATCH_TIME;
+  players = [];
+  for (let t = 0; t < 2; t++)
+    for (let n = 0; n < 2; n++)
+      players.push({ team: t, num: n + 1, x: 0, y: 0, dir: 0, stun: 0, slide: 0, slideCd: 0, sdx: 0, sdy: 0, anim: 0 });
+  ball = { x: W / 2, y: CY, vx: 0, vy: 0, owner: null, ignore: null, ignoreT: 0, stealCd: 0 };
+  kickoff(Math.random() < 0.5 ? 0 : 1);
+  state = 'play';
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('result').classList.add('hidden');
+  updateButtons(true);
+}
+
+function kickoff(team) {
+  const base = [[[330, 220], [330, 380]], [[630, 220], [630, 380]]];
+  players.forEach(p => {
+    const [x, y] = base[p.team][p.num - 1];
+    Object.assign(p, { x, y, stun: 0, slide: 0, slideCd: 0, dir: p.team === 0 ? 0 : Math.PI });
+  });
+  const k = players.find(p => p.team === team && p.num === 1);
+  k.x = team === 0 ? W / 2 - 18 : W / 2 + 18; k.y = CY;
+  Object.assign(ball, { x: W / 2, y: CY, vx: 0, vy: 0, owner: k, ignore: null, ignoreT: 0, stealCd: 0.8 });
+}
+
+// ===== アクション =====
+const mateOf = p => players.find(q => q.team === p.team && q !== p);
+const attackDir = t => (t === 0 ? 1 : -1);
+
+function kick(p, tx, ty, spd) {
+  const a = Math.atan2(ty - ball.y, tx - ball.x);
+  ball.owner = null;
+  ball.vx = Math.cos(a) * spd; ball.vy = Math.sin(a) * spd;
+  ball.ignore = p; ball.ignoreT = 0.3;
+  p.dir = a;
+}
+function pass(p) {
+  const m = mateOf(p);
+  kick(p, m.x + attackDir(m.team) * 35, m.y, PASS_SPD);
+}
+function shoot(p) {
+  const gx = p.team === 0 ? R + 20 : L - 20;
+  const d = Math.abs(gx - p.x);
+  const spread = GH * (1.4 + Math.min(2, d / 200));
+  kick(p, gx, CY + rand(-spread, spread), SHOT_SPD);
+}
+function slide(p) {
+  if (p.stun > 0 || p.slide > 0 || p.slideCd > 0) return;
+  const tgt = ball.owner || ball;
+  const a = Math.atan2(tgt.y - p.y, tgt.x - p.x);
+  p.sdx = Math.cos(a); p.sdy = Math.sin(a); p.dir = a;
+  p.slide = SLIDE_TIME; p.slideCd = SLIDE_CD;
+}
+
+// 操作対象（自チームでスライディングする選手 = ボールに一番近い選手）
+function userSlider() {
+  const c = players.filter(p => p.team === 0 && p.stun <= 0 && p.slide <= 0);
+  if (!c.length) return null;
+  return c.reduce((a, b) => (dist(a, ball) < dist(b, ball) ? a : b));
+}
+const userHasBall = () => ball.owner && ball.owner.team === 0;
+
+function actPrimary() {
+  if (state !== 'play' || msgT > 0) return;
+  if (userHasBall()) pass(ball.owner);
+  else { const s = userSlider(); if (s) slide(s); }
+}
+function actShoot() {
+  if (state !== 'play' || msgT > 0) return;
+  if (userHasBall()) shoot(ball.owner);
+}
+
+// ===== ボタン =====
+let btnMode = '';
+function updateButtons(force) {
+  const mode = state !== 'play' ? 'none' : userHasBall() ? 'attack' : 'defend';
+  if (mode === btnMode && !force) return;
+  btnMode = mode;
+  const box = document.getElementById('controls');
+  box.innerHTML = '';
+  const mk = (cls, label, key, fn) => {
+    const b = document.createElement('button');
+    b.className = 'btn ' + cls;
+    b.innerHTML = `${label}<small>${key}キー</small>`;
+    b.addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
+    box.appendChild(b);
+  };
+  if (mode === 'attack') { mk('pass', 'パス', 'Z', actPrimary); mk('shoot', 'シュート', 'X', actShoot); }
+  else if (mode === 'defend') mk('slide', 'スライディング', 'Z', actPrimary);
+}
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' || k === ' ') { e.preventDefault(); actPrimary(); }
+  if (k === 'x') { e.preventDefault(); actShoot(); }
+});
+
+// ===== CPU =====
+function cpuThink(dt) {
+  const h = ball.owner;
+  if (h && h.team === 1) {
+    const dg = h.x - L;
+    if (dg < 230 && Math.random() < 1.0 * dt) return shoot(h);
+    if (dg < 420 && Math.random() < 0.15 * dt) return shoot(h);
+    const pressed = players.some(o => o.team === 0 && o.stun <= 0 && dist(o, h) < 70);
+    if (pressed && Math.random() < 1.3 * dt) return pass(h);
+  } else {
+    const tgt = h || ball;
+    for (const p of players) {
+      if (p.team !== 1) continue;
+      const d = dist(p, tgt);
+      if (d < 80 && d > 22 && Math.random() < (h ? 0.8 : 0.3) * dt) slide(p);
+    }
+  }
+}
+
+// ===== 更新 =====
+function updatePlayer(p, dt) {
+  p.slideCd = Math.max(0, p.slideCd - dt);
+  if (p.stun > 0) { p.stun -= dt; return; }
+
+  if (p.slide > 0) {
+    p.slide -= dt;
+    p.x = clamp(p.x + p.sdx * SLIDE_SPD * dt, L + 8, R - 8);
+    p.y = clamp(p.y + p.sdy * SLIDE_SPD * dt, T + 8, B - 8);
+    const h = ball.owner;
+    if (h && h.team !== p.team && dist(p, h) < PR * 2 + 4) {
+      // タックル成功：ボールがこぼれて相手は転倒
+      ball.owner = null;
+      ball.vx = p.sdx * 200 + rand(-60, 60);
+      ball.vy = p.sdy * 200 + rand(-60, 60);
+      ball.ignore = h; ball.ignoreT = 0.6;
+      h.stun = 1.0;
+    } else if (!h && dist(p, ball) < PR + BR + 4 && Math.hypot(ball.vx, ball.vy) < NOPICK_SPD + 100) {
+      ball.owner = p; ball.stealCd = 0.4;
+    }
+    if (p.slide <= 0) p.stun = 0.35; // 起き上がり
+    return;
+  }
+
+  let tx, ty, spd;
+  const h = ball.owner;
+  if (h === p) {
+    // ボール保持：相手ゴールへ向かう（前の相手は少しよける）
+    tx = p.team === 0 ? R + 30 : L - 30; ty = CY; spd = DRIBBLE;
+    for (const o of players) {
+      if (o.team === p.team || o.stun > 0) continue;
+      const ahead = (o.x - p.x) * attackDir(p.team);
+      if (ahead > 0 && ahead < 110 && Math.abs(o.y - p.y) < 45) ty = p.y + (o.y > p.y ? -140 : 140);
+    }
+  } else if (h && h.team === p.team) {
+    // 味方が保持：パスを受けられる位置へ
+    tx = h.x + attackDir(p.team) * 130;
+    ty = h.y < CY ? h.y + 170 : h.y - 170;
+    spd = SUPPORT;
+  } else {
+    // ボールを持っていない：ボールへ向かう
+    tx = ball.x; ty = ball.y; spd = RUN;
+  }
+  const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+  if (d > 3) {
+    const s = Math.min(spd * dt, d);
+    p.x += dx / d * s; p.y += dy / d * s;
+    p.dir = Math.atan2(dy, dx);
+    p.anim += dt * 10;
+  }
+  p.x = clamp(p.x, L + 10, R - 10);
+  p.y = clamp(p.y, T + 10, B - 10);
+}
+
+function separate() {
+  for (let i = 0; i < players.length; i++)
+    for (let j = i + 1; j < players.length; j++) {
+      const a = players[i], b = players[j];
+      if (a.slide > 0 || b.slide > 0) continue;
+      const d = dist(a, b), min = PR * 2;
+      if (d > 0 && d < min) {
+        const push = (min - d) / 2, nx = (b.x - a.x) / d, ny = (b.y - a.y) / d;
+        a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+      }
+    }
+}
+
+function goal(team) {
+  score[team]++;
+  msg = 'GOAL!'; msgT = 1.8; pendingKick = 1 - team;
+  ball.owner = null; ball.vx *= 0.2; ball.vy *= 0.2;
+}
+
+function updateBall(dt) {
+  ball.ignoreT -= dt; ball.stealCd -= dt;
+  const h = ball.owner;
+  if (h) {
+    ball.x = h.x + Math.cos(h.dir) * (PR + BR + 1);
+    ball.y = h.y + Math.sin(h.dir) * (PR + BR + 1);
+    ball.vx = ball.vy = 0;
+    // 体の接触でたまにボールを奪われる
+    if (ball.stealCd <= 0)
+      for (const o of players) {
+        if (o.team === h.team || o.stun > 0 || o.slide > 0) continue;
+        if (dist(o, h) < PR * 2 + 3 && Math.random() < 0.6 * dt) {
+          ball.owner = o; ball.stealCd = 0.7; ball.ignore = h; ball.ignoreT = 0.5;
+          h.stun = 0.4; break;
+        }
+      }
+  } else {
+    ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+    const f = Math.exp(-BALL_FRICTION * dt);
+    ball.vx *= f; ball.vy *= f;
+    if (ball.y < T + BR) { ball.y = T + BR; ball.vy = Math.abs(ball.vy) * 0.7; }
+    if (ball.y > B - BR) { ball.y = B - BR; ball.vy = -Math.abs(ball.vy) * 0.7; }
+    const sp = Math.hypot(ball.vx, ball.vy);
+    if (sp >= NOPICK_SPD) {
+      // 速いボールは体に当たって弾かれることがある（シュートブロック）
+      for (const p of players) {
+        if (p.stun > 0 || (p === ball.ignore && ball.ignoreT > 0)) continue;
+        if (dist(p, ball) < PR + BR && Math.random() < 0.6) {
+          const a = Math.atan2(ball.y - p.y, ball.x - p.x) + rand(-0.6, 0.6);
+          ball.vx = Math.cos(a) * sp * 0.45; ball.vy = Math.sin(a) * sp * 0.45;
+          ball.ignore = p; ball.ignoreT = 0.25; break;
+        } else if (dist(p, ball) < PR + BR) { ball.ignore = p; ball.ignoreT = 0.2; }
+      }
+    } else {
+      for (const p of players) {
+        if (p.stun > 0 || p.slide > 0) continue;
+        if (p === ball.ignore && ball.ignoreT > 0) continue;
+        if (dist(p, ball) < PR + BR + 2) { ball.owner = p; ball.stealCd = 0.4; break; }
+      }
+    }
+  }
+  // ゴール判定・横の壁
+  const inMouth = Math.abs(ball.y - CY) < GH;
+  if (ball.x < L) {
+    if (inMouth) return goal(1);
+    if (!ball.owner) { ball.x = L; ball.vx = Math.abs(ball.vx) * 0.7; }
+  }
+  if (ball.x > R) {
+    if (inMouth) return goal(0);
+    if (!ball.owner) { ball.x = R; ball.vx = -Math.abs(ball.vx) * 0.7; }
+  }
+}
+
+function update(dt) {
+  if (state !== 'play') return;
+  if (msgT > 0) {
+    msgT -= dt;
+    if (!ball.owner) { ball.x += ball.vx * dt; ball.y += ball.vy * dt; }
+    if (msgT <= 0 && pendingKick >= 0) { kickoff(pendingKick); pendingKick = -1; }
+    return;
+  }
+  timeLeft -= dt;
+  if (timeLeft <= 0) { timeLeft = 0; return endGame(); }
+  cpuThink(dt);
+  players.forEach(p => updatePlayer(p, dt));
+  separate();
+  updateBall(dt);
+  updateButtons(false);
+}
+
+function endGame() {
+  state = 'end';
+  updateButtons(true);
+  const [a, b] = score;
+  document.getElementById('resultText').textContent = a > b ? '🏆 勝利！' : a < b ? '敗北…' : '引き分け';
+  document.getElementById('resultScore').innerHTML =
+    `<span style="color:${teamColor[0]}">●</span> ${a} - ${b} <span style="color:${teamColor[1]}">●</span>`;
+  document.getElementById('result').classList.remove('hidden');
+}
+
+// ===== 描画 =====
+function drawField() {
+  for (let i = 0; i < 12; i++) {
+    ctx.fillStyle = i % 2 ? '#2e8a39' : '#349842';
+    ctx.fillRect(i * W / 12, 0, W / 12 + 1, H);
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3;
+  ctx.strokeRect(L, T, R - L, B - T);
+  ctx.beginPath(); ctx.moveTo(W / 2, T); ctx.lineTo(W / 2, B); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2, CY, 70, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2, CY, 4, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.strokeRect(L, CY - 140, 110, 280);
+  ctx.strokeRect(R - 110, CY - 140, 110, 280);
+  // ゴール
+  for (const [gx, side, team] of [[L, -1, 0], [R, 1, 1]]) {
+    const x0 = side < 0 ? gx - 30 : gx;
+    ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(x0, CY - GH, 30, GH * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1;
+    for (let y = CY - GH; y <= CY + GH; y += 10) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + 30, y); ctx.stroke(); }
+    for (let x = x0; x <= x0 + 30; x += 10) { ctx.beginPath(); ctx.moveTo(x, CY - GH); ctx.lineTo(x, CY + GH); ctx.stroke(); }
+    ctx.strokeStyle = teamColor[team]; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(gx, CY - GH); ctx.lineTo(gx + side * 30, CY - GH); ctx.lineTo(gx + side * 30, CY + GH); ctx.lineTo(gx, CY + GH); ctx.stroke();
+  }
+}
+
+function drawPlayer(p) {
+  const col = teamColor[p.team];
+  const edge = isLight(col) ? '#222' : '#fff';
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  // 影
+  ctx.fillStyle = 'rgba(0,0,0,.25)';
+  ctx.beginPath(); ctx.ellipse(3, 5, PR, PR * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+  if (p.slide > 0) {
+    ctx.rotate(p.dir);
+    ctx.fillStyle = col; ctx.strokeStyle = edge; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(0, 0, PR * 1.7, PR * 0.75, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(-PR * 1.7 - i * 7, rand(-5, 5), 3, 0, Math.PI * 2); ctx.fill(); }
+  } else {
+    const blink = p.stun > 0 && Math.floor(p.stun * 12) % 2 === 0;
+    ctx.globalAlpha = blink ? 0.45 : 1;
+    // 足
+    const s = Math.sin(p.anim) * 4;
+    ctx.fillStyle = '#222';
+    ctx.beginPath(); ctx.arc(Math.cos(p.dir) * s - Math.sin(p.dir) * 6, Math.sin(p.dir) * s + Math.cos(p.dir) * 6, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-Math.cos(p.dir) * s + Math.sin(p.dir) * 6, -Math.sin(p.dir) * s - Math.cos(p.dir) * 6, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = col; ctx.strokeStyle = edge; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, 0, PR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = edge; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(p.num, 0, 1);
+    if (p.stun > 0.4) { ctx.font = '14px sans-serif'; ctx.fillText('💫', 0, -PR - 10); }
+  }
+  ctx.restore();
+}
+
+function drawMarker() {
+  if (state !== 'play') return;
+  const p = userHasBall() ? ball.owner : userSlider();
+  if (!p) return;
+  const y = p.y - PR - 12 + Math.sin(performance.now() / 150) * 2;
+  ctx.fillStyle = '#ffd54a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(p.x - 7, y - 9); ctx.lineTo(p.x + 7, y - 9); ctx.lineTo(p.x, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+}
+
+function drawBall() {
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.ellipse(ball.x + 3, ball.y + 5, BR, BR * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+  // 転がっている分だけ回転させる
+  const h = ball.owner;
+  const moved = h ? (h.slide > 0 ? 0 : Math.abs(Math.sin(h.anim)) * 0.15) : Math.hypot(ball.vx, ball.vy) / 60 / BR;
+  ball.rot = (ball.rot || 0) + moved;
+  ctx.save();
+  ctx.translate(ball.x, ball.y); ctx.rotate(ball.rot);
+  ctx.font = `${BR * 2.2}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  // 白い下地（絵文字のすき間から芝が透けないように）
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(0, 0, BR - 1, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.fillText('⚽', 0, 1);
+  ctx.restore();
+}
+
+function drawHUD() {
+  ctx.fillStyle = 'rgba(0,0,0,.55)';
+  ctx.beginPath(); ctx.roundRect(W / 2 - 150, 4, 300, 32, 10); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = teamColor[0]; ctx.beginPath(); ctx.arc(W / 2 - 130, 20, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = teamColor[1]; ctx.beginPath(); ctx.arc(W / 2 + 130, 20, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(W / 2 - 130, 20, 9, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2 + 130, 20, 9, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 20px sans-serif';
+  ctx.fillText(`YOU ${score[0]} - ${score[1]} CPU`, W / 2 - 20, 21);
+  const t = Math.ceil(timeLeft), m = Math.floor(t / 60), s = String(t % 60).padStart(2, '0');
+  ctx.font = 'bold 16px monospace'; ctx.fillStyle = timeLeft < 10 ? '#ff6b6b' : '#ffd54a';
+  ctx.fillText(`${m}:${s}`, W / 2 + 85, 21);
+  if (msgT > 0) {
+    ctx.font = 'bold 90px sans-serif'; ctx.lineWidth = 8; ctx.strokeStyle = '#000';
+    const sc = 1 + Math.max(0, msgT - 1.5) * 1.5;
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(sc, sc);
+    ctx.strokeText(msg, 0, 0); ctx.fillStyle = '#ffd54a'; ctx.fillText(msg, 0, 0);
+    ctx.restore();
+  }
+}
+
+function draw() {
+  drawField();
+  if (players.length) {
+    [...players].sort((a, b) => a.y - b.y).forEach(drawPlayer);
+    drawBall();
+    drawMarker();
+    drawHUD();
+  }
+}
+
+function loop(t) {
+  const dt = Math.min(0.033, (t - lastT) / 1000 || 0);
+  lastT = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+document.getElementById('startBtn').onclick = newGame;
+document.getElementById('againBtn').onclick = newGame;
+document.getElementById('menuBtn').onclick = () => {
+  document.getElementById('result').classList.add('hidden');
+  document.getElementById('menu').classList.remove('hidden');
+  buildPickers();
+};
+</script>
+</body>
+</html>
