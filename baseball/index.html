@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>野球盤 - 絶対振って！</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #10241a; color: #fff;
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+  /* 画面の高さにも収まるように（操作ボタン分を差し引く） */
+  #wrap { position: relative; width: min(100%, 600px, calc((100dvh - 110px) * 600 / 680)); margin-top: 8px; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 10px; background: #1b2b45; }
+  #controls { display: flex; gap: 12px; justify-content: center; margin: 12px 0 18px; width: 100%; max-width: 600px; padding: 0 8px; }
+  .btn {
+    font: inherit; font-weight: bold; color: #fff; border: none; border-radius: 14px;
+    cursor: pointer; box-shadow: 0 5px 0 rgba(0,0,0,.4); touch-action: none;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.4); }
+  .move { background: #2b7de9; font-size: 28px; width: 90px; padding: 16px 0; }
+  .swing { background: #e5332d; font-size: 26px; flex: 1; padding: 16px 0; }
+  .btn small { display: block; font-size: 11px; font-weight: normal; opacity: .85; }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    background: rgba(0,0,0,.78); border-radius: 10px; text-align: center; padding: 20px;
+    overflow-y: auto;
+  }
+  .hidden { display: none !important; }
+  h1 { margin: 0; font-size: 36px; letter-spacing: 2px; }
+  h1 span { color: #ffd23f; }
+  .rules { text-align: left; font-size: 14px; line-height: 1.7; max-width: 440px; background: rgba(255,255,255,.07); padding: 12px 16px; border-radius: 10px; }
+  .rules b { color: #ffd23f; }
+  .start { background: #e5332d; font-size: 22px; padding: 14px 40px; }
+  .big { font-size: 56px; font-weight: bold; color: #ffd23f; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="600" height="680"></canvas>
+  <div id="title" class="overlay">
+    <h1>野球盤 <span>絶対振って！</span></h1>
+    <div class="rules">
+      ・あなたはバッター。<b>3イニング</b>でたくさん点を取ろう（守備はなし）<br>
+      ・<b>ボール判定はなし！</b> 見逃しは全部ストライク。とにかく振れ！<br>
+      ・投球前の<b>2秒間</b>で ◀ ▶ でミート位置を合わせる<br>
+      ・キャッチャーの<b>ミット</b>が狙い。カーブは右、シュートは左に曲がる<br>
+      ・ボールが届く瞬間に<b>スイング</b>！<br>
+      ・<b>ゴロ</b>：穴に落ちたらアウト、止まったらヒット<br>
+      ・<b>フライ</b>：穴に落ちたらアウト、フェンス直撃で二塁打（10%で三塁打）<br>
+      ・<b>ホームラン</b>：ミート位置もタイミングも<b>90%以上</b>一致！<br>
+      ・3アウトで<b>相手の得点ルーレット</b>（0〜3点・同点・同点+1）。スイングボタンで止めよう<br>
+      ・キーボード：← → で移動、スペースでスイング
+    </div>
+    <button id="startBtn" class="btn start">プレイボール！</button>
+  </div>
+  <div id="over" class="overlay hidden">
+    <h1 id="overTitle">ゲームセット</h1>
+    <div class="big" id="finalScore">0点</div>
+    <div id="detail"></div>
+    <div id="best"></div>
+    <button id="againBtn" class="btn start">もう一回！</button>
+  </div>
+</div>
+<div id="controls">
+  <button id="leftBtn" class="btn move">◀</button>
+  <button id="swingBtn" class="btn swing">スイング！<small>Space</small></button>
+  <button id="rightBtn" class="btn move">▶</button>
+</div>
+
+<script>
+(() => {
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const swingBtn = document.getElementById('swingBtn');
+  const W = 600, H = 680;
+  const D2R = Math.PI / 180;
+
+  // ---- 盤面ジオメトリ ----
+  const HOME = { x: 300, y: 630 };
+  const R = 420;               // フェンスまでの距離
+  const RAIL_Y = 615;          // ミートレールの高さ（ボールがここを通過する瞬間が打ちごろ）
+  const MOUND = { x: 300, y: 505 };
+  const STEP = 5;              // ミート1目盛り = 5px、-10〜+10 の21段階
+  const polar = (a, r) => ({ x: HOME.x + Math.cos(a * D2R) * r, y: HOME.y - Math.sin(a * D2R) * r });
+  const BASES = [polar(45, 160), polar(90, 226), polar(135, 160)];
+  const HOLES = [
+    [123, 150, 19], [102, 228, 19], [78, 228, 19], [57, 150, 19], [90, 172, 15],
+    [122, 330, 26], [90, 355, 26], [58, 330, 26], [106, 280, 22], [74, 280, 22],
+  ].map(([a, r, rad]) => ({ ...polar(a, r), r: rad }));
+
+  const INNINGS = 3;
+  const AIM_MS = 2000;
+  const PITCH_TYPES = [
+    { name: 'ストレート', brk: 0 },
+    { name: 'カーブ', brk: 4 },     // 右へ曲がる
+    { name: 'シュート', brk: -4 },  // 左へ曲がる
+  ];
+  const SPEEDS = [
+    { name: '速い', T: 0.5, kmh: [145, 156] },
+    { name: '普通', T: 0.72, kmh: [126, 136] },
+    { name: '遅い', T: 0.98, kmh: [100, 112] },
+  ];
+  const AIM_TAUNTS = ['絶対振って！', '見逃しは許さない！', 'ボール球？そんなものはない！', '振らなきゃ始まらない！', 'フルスイングあるのみ！', '考えるな、振れ！'];
+  const LOOK_TAUNTS = ['なんで振らないの！？', '見てるだけじゃ打てないよ！', 'バットは振るためにある！', '振れって言ったのに！'];
+
+  const now = () => performance.now();
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const randInt = (a, b) => Math.floor(rand(a, b + 1));
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  let S = null;
+  let particles = [];
+
+  // ---- ゲーム進行 ----
+  function newGame() {
+    S = {
+      inning: 1, outs: 0, strikes: 0, runs: 0, line: new Array(INNINGS).fill(0),
+      bases: [0, 0, 0], meet: 0, phase: 'idle', msg: '', sub: '', acc: null,
+      pitchInfo: '', swingAnim: -1, newInning: true, hits: 0, hrs: 0,
+      opp: 0, oppLine: new Array(INNINGS).fill(null), rouletteDone: false, rl: null,
+    };
+    particles = [];
+    startAim();
+  }
+
+  function startAim() {
+    setSwingLabel(false);
+    S.phase = 'aim';
+    S.t0 = now();
+    S.mitt = randInt(-6, 6);
+    S.ball = null;
+    S.pitch = null;
+    S.swingAnim = -1;
+    if (S.newInning) {
+      S.msg = `${S.inning}回の攻撃！`;
+      S.sub = '守備はなし！ひたすら打て！';
+      S.newInning = false;
+    } else {
+      S.msg = pick(AIM_TAUNTS);
+      S.sub = 'ミットを見てミートを合わせろ！';
+    }
+  }
+
+  function startPitch() {
+    const type = pick(PITCH_TYPES), sp = pick(SPEEDS);
+    const kmh = randInt(...sp.kmh) - (type.brk ? 8 : 0);
+    S.pitch = { type, sp, T: sp.T, endStep: clamp(S.mitt + type.brk, -10, 10), swung: false, whiff: false };
+    S.phase = 'pitch';
+    S.t0 = now();
+    S.msg = ''; S.sub = '';
+    S.acc = null;
+    S.pitchInfo = `${type.name} / ${sp.name} ${kmh}km/h`;
+    S.ball = { mode: 'pitch', x: MOUND.x, y: MOUND.y };
+  }
+
+  function pitchPos(e) {
+    const p = S.pitch, s = e / p.T;
+    const endX = HOME.x + p.endStep * STEP;
+    const B = p.type.brk * STEP * 1.6;           // 終盤で曲がるように二次曲線で
+    return {
+      x: MOUND.x + (endX - MOUND.x - B) * s + B * s * s,
+      y: MOUND.y + (RAIL_Y - MOUND.y) * s,
+    };
+  }
+
+  function move(dir) {
+    if (!S || S.phase !== 'aim') return;
+    S.meet = clamp(S.meet + dir, -10, 10);
+  }
+
+  function swing() {
+    if (!S) return;
+    if (S.phase === 'roulette') { stopRoulette(); return; }
+    if (S.phase === 'aim') { S.sub = 'まだ投げてないよ！ミートを合わせて！'; return; }
+    if (S.phase !== 'pitch' || S.pitch.swung) return;
+    const p = S.pitch;
+    p.swung = true;
+    S.swingAnim = 0;
+    const e = (now() - S.t0) / 1000;
+    const tAcc = Math.max(0, 1 - Math.abs(e - p.T) / p.T);  // 到達秒とスイング秒の一致率
+    const dx = p.endStep - S.meet;
+    const hAcc = Math.max(0, 1 - Math.abs(dx) / 10);          // 横位置の一致率
+    S.acc = { t: tAcc, h: hAcc };
+    if (tAcc >= 0.7 && Math.abs(dx) <= 4) {
+      contact(e, dx, tAcc, hAcc);
+    } else {
+      p.whiff = true;
+      p.whiffWhy = tAcc < 0.7 ? (e < p.T ? 'タイミングが早すぎ！' : 'タイミングが遅すぎ！') : 'ミート位置がズレてる！';
+    }
+  }
+
+  function contact(e, dx, tAcc, hAcc) {
+    const p = S.pitch;
+    const early = (p.T - e) / p.T;                 // +なら早い → 引っ張り（レフト方向）
+    const ang = clamp(90 + (early / 0.3) * 38 - dx * 1.5 + rand(-4, 4), 48, 132);
+    const dir = { x: Math.cos(ang * D2R), y: -Math.sin(ang * D2R) };
+    const q = clamp(Math.min((hAcc - 0.6) / 0.4, (tAcc - 0.7) / 0.3), 0, 1);
+    const start = { x: HOME.x, y: HOME.y - 18 };
+    S.phase = 'play';
+    S.msg = 'カキーン！'; S.sub = '';
+    if (hAcc >= 0.9 && tAcc >= 0.9) {
+      fly(start, dir, R + 100, true);
+    } else if (Math.random() < 0.25 + 0.5 * q) {
+      fly(start, dir, R * (0.45 + 0.65 * q + Math.random() * 0.35), false);
+    } else {
+      S.msg = 'ゴロ！';
+      roll(start, dir, 220 + 300 * q + Math.random() * 80, false);
+    }
+  }
+
+  function fly(start, dir, d, hr) {
+    S.ball = {
+      mode: 'fly', sx: start.x, sy: start.y, x: start.x, y: start.y, dir, d, hr, t: 0,
+      ft: hr ? 1.7 : 0.55 + d / 450, hmax: 60 + d * 0.25, h: 0, passed: false,
+    };
+    if (!hr) S.msg = 'フライ！';
+  }
+
+  function roll(pos, dir, speed, fromFly) {
+    S.ball = { mode: 'roll', x: pos.x, y: pos.y, vx: dir.x * speed, vy: dir.y * speed, stopT: 0, fromFly };
+  }
+
+  function advance(n) {
+    let runs = 0;
+    const nb = [0, 0, 0];
+    for (let i = 2; i >= 0; i--) {
+      if (!S.bases[i]) continue;
+      if (i + n >= 3) runs++; else nb[i + n] = 1;
+    }
+    if (n >= 4) runs++; else nb[n - 1] = 1;
+    S.bases = nb;
+    S.runs += runs;
+    S.line[S.inning - 1] += runs;
+    return runs;
+  }
+
+  function endPlay(msg, sub, ms = 1700) {
+    S.msg = msg; S.sub = sub || '';
+    S.phase = 'pause';
+    S.pauseUntil = now() + ms;
+  }
+
+  function hit(n, msg) {
+    const runs = advance(n);
+    S.strikes = 0;
+    S.hits++;
+    if (n === 4) S.hrs++;
+    endPlay(msg, runs ? `${runs}点入った！` : '', n === 4 ? 2600 : 1700);
+  }
+
+  function out(msg, sub) {
+    S.strikes = 0;
+    S.outs++;
+    endPlay(msg, sub || (S.outs >= 3 ? 'スリーアウト！' : `${S.outs}アウト`));
+  }
+
+  function strike(msg, sub) {
+    S.strikes++;
+    if (S.strikes >= 3) {
+      S.strikes = 0;
+      S.outs++;
+      endPlay('三振！バッターアウト！', S.outs >= 3 ? 'スリーアウト！' : sub, 1700);
+    } else {
+      endPlay(msg, sub, 1300);
+    }
+  }
+
+  function next() {
+    if (S.outs >= 3) {
+      if (!S.rouletteDone) { startRoulette(); return; }
+      if (S.inning >= INNINGS) { gameOver(); return; }
+      S.inning++; S.outs = 0; S.strikes = 0; S.bases = [0, 0, 0]; S.newInning = true;
+      S.rouletteDone = false;
+    }
+    startAim();
+  }
+
+  // ---- 相手チームの得点ルーレット（0〜5点） ----
+  const RL_SEG = Math.PI / 3;  // 6等分
+  const RL_COLORS = ['#3a7bd5', '#2fae66', '#e5b52d', '#e8873a', '#e0533d', '#b03ac9'];
+  // 0〜3点、同点（追いつく）、同点+1（1点リード）
+  const RL_ITEMS = [
+    { label: '0', sub: '点' }, { label: '1', sub: '点' }, { label: '2', sub: '点' }, { label: '3', sub: '点' },
+    { label: '同点', sub: '' }, { label: '同点', sub: '+1' },
+  ];
+  function roulettePoints(i) {
+    const gap = Math.max(0, S.runs - S.opp);   // 相手がすでに並んでいる/リードしていれば同点分は0点
+    if (i <= 3) return i;
+    return i === 4 ? gap : gap + 1;
+  }
+
+  function startRoulette() {
+    S.phase = 'roulette';
+    S.ball = null;
+    S.rl = { ang: Math.random() * Math.PI * 2, omega: 13 + Math.random() * 3, decel: 0, stopping: false, result: null };
+    S.msg = 'チェンジ！相手の攻撃';
+    S.sub = 'ルーレットを止めて相手の得点を決めろ！';
+    setSwingLabel(true);
+  }
+
+  function stopRoulette() {
+    const rl = S.rl;
+    if (rl.stopping) return;
+    rl.stopping = true;
+    rl.decel = 6 + Math.random() * 4;   // 止まるまで少し回る（狙い撃ちはできない）
+    S.sub = 'ストップ！…';
+  }
+
+  function rouletteIndex(ang) {
+    const rel = ((-Math.PI / 2 - ang) % (Math.PI * 2) + Math.PI * 4) % (Math.PI * 2);
+    return Math.floor(rel / RL_SEG);
+  }
+
+  function updateRoulette(dt) {
+    const rl = S.rl;
+    rl.ang += rl.omega * dt;
+    if (!rl.stopping) return;
+    rl.omega = Math.max(0, rl.omega - rl.decel * dt);
+    if (rl.omega === 0 && rl.result === null) {
+      const idx = rouletteIndex(rl.ang);
+      const pts = roulettePoints(idx);
+      rl.result = idx;
+      S.opp += pts;
+      S.oppLine[S.inning - 1] = pts;
+      S.rouletteDone = true;
+      setSwingLabel(false);
+      let msg;
+      if (idx === 4) msg = pts ? `同点に追いつかれた！（+${pts}点）` : '「同点」…でも相手は0点！';
+      else if (idx === 5) msg = S.opp - pts >= S.runs ? `相手にさらに1点…（+${pts}点）` : '逆転された！';
+      else msg = pts === 0 ? '相手は0点！ナイス！' : pts >= 3 ? `相手に${pts}点…痛い！` : `相手に${pts}点`;
+      endPlay(msg, `${S.runs} - ${S.opp}（自分 - 相手）`, 2200);
+    }
+  }
+
+  function setSwingLabel(roulette) {
+    swingBtn.innerHTML = roulette ? 'ストップ！<small>Space</small>' : 'スイング！<small>Space</small>';
+  }
+
+  function gameOver() {
+    S.phase = 'over';
+    const best = Math.max(S.runs, Number(localStorage.getItem('baseballBoardBest') || 0));
+    localStorage.setItem('baseballBoardBest', best);
+    const result = S.runs > S.opp ? '勝ち！' : S.runs < S.opp ? '負け…' : '引き分け';
+    document.getElementById('overTitle').textContent = `ゲームセット　${result}`;
+    document.getElementById('finalScore').textContent = `${S.runs} - ${S.opp}`;
+    document.getElementById('detail').textContent = `自分 ${S.runs}点 / 相手 ${S.opp}点　ヒット ${S.hits}本（うちホームラン ${S.hrs}本）`;
+    document.getElementById('best').textContent = `自分のベスト得点：${best}点`;
+    document.getElementById('over').classList.remove('hidden');
+  }
+
+  function holeAt(x, y, k) {
+    return HOLES.find(h => Math.hypot(x - h.x, y - h.y) < h.r * k);
+  }
+
+  function fallInto(hole) {
+    S.ball = { mode: 'fall', x: hole.x, y: hole.y, t: 0 };
+  }
+
+  // ---- 更新 ----
+  function update(dt) {
+    if (!S) return;
+    const t = now();
+    if (S.swingAnim >= 0 && S.swingAnim < 1) S.swingAnim = Math.min(1, S.swingAnim + dt / 0.16);
+    updateParticles(dt);
+
+    if (S.phase === 'roulette') {
+      updateRoulette(dt);
+    } else if (S.phase === 'aim') {
+      if (t - S.t0 >= AIM_MS) startPitch();
+    } else if (S.phase === 'pitch') {
+      const e = (t - S.t0) / 1000;
+      const p = S.pitch;
+      const pos = pitchPos(Math.min(e, p.T * 1.35));
+      S.ball.x = pos.x; S.ball.y = pos.y;
+      if (e > p.T * 1.35) {
+        S.ball = null;
+        if (p.whiff) strike('空振り！ストライク！', p.whiffWhy);
+        else strike('見逃しストライク！', pick(LOOK_TAUNTS));
+      }
+    } else if (S.phase === 'play' || S.phase === 'pause') {
+      updateBall(dt);
+      if (S.phase === 'pause' && t >= S.pauseUntil) next();
+    }
+  }
+
+  function updateBall(dt) {
+    const b = S.ball;
+    if (!b) return;
+    if (b.mode === 'fly') {
+      b.t += dt;
+      const s = Math.min(1, b.t / b.ft);
+      b.x = b.sx + b.dir.x * b.d * s;
+      b.y = b.sy + b.dir.y * b.d * s;
+      b.h = 4 * s * (1 - s) * b.hmax;
+      const r = Math.hypot(b.x - HOME.x, b.y - HOME.y);
+      if (b.hr) {
+        if (!b.passed && r >= R) {
+          b.passed = true;
+          fireworks();
+          hit(4, 'ホームラン！！');
+        }
+        if (s >= 1) b.mode = 'gone';
+      } else if (r >= R - 7) {
+        // フェンス直撃
+        b.mode = 'bounce';
+        b.vx = -b.dir.x * 140; b.vy = -b.dir.y * 140; b.h = 0;
+        if (Math.random() < 0.1) hit(3, 'フェンス直撃！スリーベース！');
+        else hit(2, 'フェンス直撃！ツーベース！');
+      } else if (s >= 1) {
+        b.h = 0;
+        const hole = holeAt(b.x, b.y, 1.25);
+        if (hole) {
+          fallInto(hole);
+          out('穴にスポッ！フライアウト！');
+        } else {
+          roll({ x: b.x, y: b.y }, b.dir, 80 + Math.random() * 70, true);
+        }
+      }
+    } else if (b.mode === 'roll') {
+      stepRoll(b, dt);
+      if (S.phase !== 'play') return;
+      for (const h of HOLES) {
+        const d = Math.hypot(b.x - h.x, b.y - h.y);
+        if (d < h.r * 0.8) {
+          fallInto(h);
+          out(b.fromFly ? 'ポテン…からの穴！アウト！' : '穴に落ちた！ゴロアウト！');
+          return;
+        }
+        if (d < h.r) {  // 穴のふちに吸い込まれる
+          b.vx += (h.x - b.x) / d * 260 * dt;
+          b.vy += (h.y - b.y) / d * 260 * dt;
+        }
+      }
+      if (Math.hypot(b.vx, b.vy) < 4) {
+        b.vx = b.vy = 0;
+        b.stopT += dt;
+        if (b.stopT >= 0.1) hit(1, b.fromFly ? 'ポテンヒット！' : 'ヒット！');
+      } else {
+        b.stopT = 0;
+      }
+    } else if (b.mode === 'bounce') {
+      stepRoll(b, dt);
+    } else if (b.mode === 'fall') {
+      b.t += dt;
+    }
+  }
+
+  function stepRoll(b, dt) {
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    const sp = Math.hypot(b.vx, b.vy);
+    if (sp > 0) {
+      const ns = Math.max(0, sp - 220 * dt);
+      b.vx *= ns / sp; b.vy *= ns / sp;
+    }
+    const e = 0.5;
+    // フェンスで跳ね返る
+    const px = b.x - HOME.x, py = b.y - HOME.y;
+    const r = Math.hypot(px, py);
+    if (r > R - 7) {
+      const nx = px / r, ny = py / r;
+      const vn = b.vx * nx + b.vy * ny;
+      if (vn > 0) { b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; }
+      b.x = HOME.x + nx * (R - 7); b.y = HOME.y + ny * (R - 7);
+    }
+    // ファウルラインの壁で跳ね返る（ファウルなし）
+    const k = Math.SQRT1_2;
+    for (const n of [{ x: -k, y: -k }, { x: k, y: -k }]) {
+      const dist = (b.x - HOME.x) * n.x + (b.y - HOME.y) * n.y;
+      if (dist < 6) {
+        const vn = b.vx * n.x + b.vy * n.y;
+        if (vn < 0) { b.vx -= (1 + e) * vn * n.x; b.vy -= (1 + e) * vn * n.y; }
+        b.x += (6 - dist) * n.x; b.y += (6 - dist) * n.y;
+      }
+    }
+  }
+
+  function fireworks() {
+    const cols = ['#ffd23f', '#ff5d5d', '#5dd3ff', '#9dff6a', '#ff9df0'];
+    for (let j = 0; j < 4; j++) {
+      const cx = rand(120, 480), cy = rand(60, 200);
+      const col = pick(cols);
+      for (let i = 0; i < 36; i++) {
+        const a = rand(0, Math.PI * 2), v = rand(60, 200);
+        particles.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.9, 1.6), col, delay: j * 0.25 });
+      }
+    }
+  }
+
+  function updateParticles(dt) {
+    for (const p of particles) {
+      if (p.delay > 0) { p.delay -= dt; continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 120 * dt; p.life -= dt;
+    }
+    particles = particles.filter(p => p.life > 0);
+  }
+
+  // ---- 描画 ----
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    drawStands();
+    drawField();
+    drawBatterArea();
+    drawBall();
+    drawParticles();
+    drawRoulette();
+    drawHud();
+  }
+
+  function drawRoulette() {
+    if (!S || !S.rl || !(S.phase === 'roulette' || (S.phase === 'pause' && S.rouletteDone && S.outs >= 3))) return;
+    const rl = S.rl, cx = W / 2, cy = 410, r = 130;
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.fillRect(0, 200, W, H - 200);
+    const win = rl.result !== null ? rl.result : -1;
+    for (let i = 0; i < 6; i++) {
+      const a0 = rl.ang + i * RL_SEG, a1 = a0 + RL_SEG;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, a0, a1); ctx.closePath();
+      ctx.fillStyle = RL_COLORS[i];
+      ctx.globalAlpha = win < 0 || win === i ? 1 : 0.35;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+      const am = a0 + RL_SEG / 2;
+      ctx.save();
+      ctx.translate(cx + Math.cos(am) * r * 0.66, cy + Math.sin(am) * r * 0.66);
+      ctx.rotate(am + Math.PI / 2);
+      const item = RL_ITEMS[i];
+      ctx.fillStyle = '#fff'; ctx.font = `bold ${item.label.length > 1 ? 24 : 34}px sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(item.label, 0, 0);
+      ctx.font = `bold ${item.sub === '+1' ? 18 : 12}px sans-serif`;
+      ctx.fillText(item.sub, 0, item.sub === '+1' ? 24 : 22);
+      ctx.restore();
+    }
+    ctx.beginPath(); ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 6; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+    ctx.fillStyle = '#1b2b45'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('相手', cx, cy);
+    // 針（上）
+    ctx.fillStyle = '#ff3b3b';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r + 14); ctx.lineTo(cx - 14, cy - r - 18); ctx.lineTo(cx + 14, cy - r - 18);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    if (S.phase === 'roulette' && !rl.stopping) {
+      outlinedText('スイングボタンでストップ！', cx, cy + r + 40, 20, '#ffd23f');
+    }
+  }
+
+  function drawStands() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#1b2b45'); g.addColorStop(1, '#0f1a2c');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    // 観客（ドット）
+    for (let i = 0; i < 260; i++) {
+      const x = (i * 97) % W, y = ((i * 53) % 330) + 5;
+      if (Math.hypot(x - HOME.x, y - HOME.y) < R + 14) continue;
+      ctx.fillStyle = ['#c94f4f', '#e8c35a', '#4f8fc9', '#ddd', '#7fc97f'][i % 5];
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function fan(r) {
+    ctx.beginPath();
+    ctx.moveTo(HOME.x, HOME.y);
+    ctx.arc(HOME.x, HOME.y, r, -135 * D2R, -45 * D2R);
+    ctx.closePath();
+  }
+
+  function drawField() {
+    // 外野フェンス
+    fan(R + 10); ctx.fillStyle = '#1f5f3a'; ctx.fill();
+    fan(R); ctx.fillStyle = '#2f9a48'; ctx.fill();
+    // 芝の縞
+    ctx.save(); fan(R); ctx.clip();
+    for (let r = 40; r < R; r += 60) {
+      ctx.beginPath(); ctx.arc(HOME.x, HOME.y, r + 30, 0, Math.PI * 2); ctx.arc(HOME.x, HOME.y, r, 0, Math.PI * 2, true);
+      ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fill();
+    }
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(HOME.x, HOME.y, R + 5, -135 * D2R, -45 * D2R);
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.stroke();
+
+    // 内野
+    ctx.beginPath();
+    const p1 = polar(45, 250), p3 = polar(135, 250);
+    ctx.moveTo(HOME.x, HOME.y); ctx.lineTo(p1.x, p1.y);
+    ctx.arc(HOME.x, HOME.y, 250, -45 * D2R, -135 * D2R, true);
+    ctx.closePath();
+    ctx.fillStyle = '#b98a57'; ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(HOME.x, HOME.y);
+    for (const b of BASES) ctx.lineTo(b.x, b.y);
+    ctx.closePath();
+    ctx.fillStyle = '#35a24f'; ctx.fill();
+
+    // ファウルライン
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    for (const a of [45, 135]) {
+      const p = polar(a, R + 5);
+      ctx.beginPath(); ctx.moveTo(HOME.x, HOME.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    }
+
+    // マウンド
+    ctx.beginPath(); ctx.arc(MOUND.x, MOUND.y, 16, 0, Math.PI * 2); ctx.fillStyle = '#c99a66'; ctx.fill();
+
+    // 穴
+    for (const h of HOLES) {
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.r + 3, 0, Math.PI * 2); ctx.fillStyle = '#d9d9d9'; ctx.fill();
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(h.x, h.y, 2, h.x, h.y, h.r);
+      g.addColorStop(0, '#000'); g.addColorStop(1, '#333');
+      ctx.fillStyle = g; ctx.fill();
+      ctx.fillStyle = '#ff6b6b'; ctx.font = `bold ${h.r > 20 ? 11 : 9}px sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('OUT', h.x, h.y);
+    }
+
+    // ベースとランナー
+    BASES.forEach((b, i) => {
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#fff'; ctx.fillRect(-7, -7, 14, 14);
+      ctx.restore();
+      if (S && S.bases[i]) drawRunner(b.x, b.y - 10);
+    });
+
+    // ピッチャー
+    ctx.fillStyle = '#244a9e';
+    ctx.beginPath(); ctx.arc(MOUND.x, MOUND.y - 4, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f2c9a0';
+    ctx.beginPath(); ctx.arc(MOUND.x, MOUND.y - 4, 5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawRunner(x, y) {
+    ctx.fillStyle = '#e5332d';
+    ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  }
+
+  function drawBatterArea() {
+    // ホームベース
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(HOME.x - 9, HOME.y - 6); ctx.lineTo(HOME.x + 9, HOME.y - 6);
+    ctx.lineTo(HOME.x + 9, HOME.y + 2); ctx.lineTo(HOME.x, HOME.y + 9); ctx.lineTo(HOME.x - 9, HOME.y + 2);
+    ctx.closePath(); ctx.fill();
+
+    // ミートレール
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1;
+    for (let i = -10; i <= 10; i++) {
+      const x = HOME.x + i * STEP;
+      ctx.beginPath(); ctx.moveTo(x, RAIL_Y - (i % 5 === 0 ? 5 : 3)); ctx.lineTo(x, RAIL_Y + (i % 5 === 0 ? 5 : 3)); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(HOME.x - 50, RAIL_Y); ctx.lineTo(HOME.x + 50, RAIL_Y); ctx.stroke();
+
+    if (!S) return;
+
+    // ミット
+    const mx = HOME.x + S.mitt * STEP;
+    ctx.fillStyle = '#8b4a1f';
+    ctx.beginPath(); ctx.arc(mx, 652, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#5a2e10'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#ffd9a0'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText('ミット', mx, 663);
+
+    // バッター（右打ち）
+    const bx = 228, by = 628;
+    ctx.fillStyle = '#f0f0f0';
+    ctx.beginPath(); ctx.arc(bx, by, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c0392b';
+    ctx.beginPath(); ctx.arc(bx, by, 6, 0, Math.PI * 2); ctx.fill();
+
+    // バット
+    // 構え(55°)と振り切り(-65°)では0.5倍、ミートポイント(0°=真横)で1倍の長さ
+    const BAT_START = 55, BAT_END = -65, BAT_LEN = 120;
+    let ang = BAT_START;
+    if (S.swingAnim >= 0) {
+      const k = 1 - Math.pow(1 - S.swingAnim, 3);
+      ang = BAT_START + (BAT_END - BAT_START) * k;
+    }
+    const toMeet = ang >= 0 ? ang / BAT_START : ang / BAT_END;  // 0=ミートポイント, 1=端
+    const len = BAT_LEN * (1 - 0.5 * toMeet);
+    const pv = { x: bx + 8, y: by - 2 };
+    ctx.strokeStyle = '#d9a35b'; ctx.lineCap = 'round';
+    ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(pv.x, pv.y);
+    ctx.lineTo(pv.x + Math.cos(ang * D2R) * len, pv.y + Math.sin(ang * D2R) * len); ctx.stroke();
+    ctx.lineCap = 'butt';
+
+    // ミートカーソル
+    const meetX = HOME.x + S.meet * STEP;
+    const active = S.phase === 'aim';
+    ctx.strokeStyle = active ? '#ffd23f' : 'rgba(255,210,63,.6)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(meetX, RAIL_Y, 8, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(meetX, RAIL_Y - 14); ctx.lineTo(meetX, RAIL_Y - 9); ctx.stroke();
+    ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText('ミート', meetX, RAIL_Y - 15);
+  }
+
+  function drawBall() {
+    const b = S && S.ball;
+    if (!b || b.mode === 'gone') return;
+    if (b.mode === 'fall') {
+      const s = Math.max(0, 1 - b.t / 0.35);
+      if (s <= 0) return;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(b.x, b.y, 6 * s, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
+    const h = b.h || 0;
+    if (h > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,.35)';
+      ctx.beginPath(); ctx.ellipse(b.x, b.y, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    const y = b.y - h * 0.4;
+    const r = 6 + h * 0.035;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(b.x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#d33'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(b.x - r * 0.5, y, r * 0.6, -0.9, 0.9); ctx.stroke();
+    ctx.beginPath(); ctx.arc(b.x + r * 0.5, y, r * 0.6, Math.PI - 0.9, Math.PI + 0.9); ctx.stroke();
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      if (p.delay > 0) continue;
+      ctx.globalAlpha = Math.min(1, p.life);
+      ctx.fillStyle = p.col;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function panel(x, y, w, h) {
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill();
+  }
+
+  function dots(x, y, n, filled, col) {
+    for (let i = 0; i < n; i++) {
+      ctx.beginPath(); ctx.arc(x + i * 18, y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = i < filled ? col : 'rgba(255,255,255,.18)'; ctx.fill();
+    }
+  }
+
+  function outlinedText(text, x, y, size, col) {
+    ctx.font = `bold ${size}px "Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = size / 5;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = col; ctx.fillText(text, x, y);
+  }
+
+  function drawHud() {
+    if (!S) return;
+    // スコアボード
+    panel(10, 10, 230, 84);
+    ctx.font = 'bold 13px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText('自分', 34, 56); ctx.fillText('相手', 34, 80);
+    for (let i = 0; i < INNINGS; i++) {
+      const x = 74 + i * 34;
+      ctx.fillStyle = i + 1 === S.inning ? '#ffd23f' : '#aaa';
+      ctx.fillText(`${i + 1}`, x, 28);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(i + 1 <= S.inning ? String(S.line[i]) : '-', x, 56);
+      ctx.fillStyle = '#ffb3b3';
+      ctx.fillText(S.oppLine[i] === null ? '-' : String(S.oppLine[i]), x, 80);
+    }
+    ctx.fillStyle = '#ffd23f'; ctx.fillText('計', 200, 28);
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillStyle = '#fff'; ctx.fillText(String(S.runs), 200, 56);
+    ctx.fillStyle = '#ffb3b3'; ctx.fillText(String(S.opp), 200, 80);
+
+    // カウント
+    panel(W - 150, 10, 140, 74);
+    ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffd23f'; ctx.fillText('S', W - 138, 32);
+    dots(W - 112, 32, 2, S.strikes, '#ffd23f');
+    ctx.fillStyle = '#ff5d5d'; ctx.fillText('O', W - 138, 62);
+    dots(W - 112, 62, 2, S.outs, '#ff5d5d');
+    // ミニダイヤ
+    const md = [[W - 34, 47], [W - 48, 33], [W - 62, 47]];
+    md.forEach(([x, y], i) => {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = S.bases[i] ? '#e5332d' : 'rgba(255,255,255,.25)';
+      ctx.fillRect(-6, -6, 12, 12); ctx.restore();
+    });
+
+    // メッセージ
+    if (S.msg) outlinedText(S.msg, W / 2, 128, S.msg.length > 10 ? 30 : 38, S.msg.includes('ホームラン') ? '#ffd23f' : '#fff');
+    if (S.sub) outlinedText(S.sub, W / 2, 166, 17, '#ffe9a8');
+
+    // 投球前カウントダウン
+    if (S.phase === 'aim') {
+      const k = clamp(1 - (now() - S.t0) / AIM_MS, 0, 1);
+      ctx.fillStyle = 'rgba(0,0,0,.5)';
+      ctx.beginPath(); ctx.roundRect(W / 2 - 110, 186, 220, 10, 5); ctx.fill();
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath(); ctx.roundRect(W / 2 - 110, 186, 220 * k, 10, 5); ctx.fill();
+    }
+
+    // 球種・一致率
+    ctx.font = 'bold 13px sans-serif'; ctx.textBaseline = 'bottom';
+    if (S.pitchInfo && S.phase !== 'aim') {
+      ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
+      ctx.fillText(S.pitchInfo, 10, H - 8);
+    }
+    if (S.acc && S.phase !== 'aim') {
+      ctx.textAlign = 'right';
+      const hp = Math.round(S.acc.h * 100), tp = Math.round(S.acc.t * 100);
+      ctx.fillStyle = hp >= 90 ? '#ffd23f' : '#fff';
+      ctx.fillText(`ミート一致 ${hp}%`, W - 10, H - 26);
+      ctx.fillStyle = tp >= 90 ? '#ffd23f' : '#fff';
+      ctx.fillText(`タイミング一致 ${tp}%`, W - 10, H - 8);
+    }
+  }
+
+  // ---- 入力 ----
+  function holdBtn(el, dir) {
+    let iv = null;
+    const stop = () => { clearInterval(iv); iv = null; };
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      move(dir);
+      stop();
+      iv = setInterval(() => move(dir), 90);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => el.addEventListener(t, stop));
+  }
+  holdBtn(document.getElementById('leftBtn'), -1);
+  holdBtn(document.getElementById('rightBtn'), 1);
+  document.getElementById('swingBtn').addEventListener('pointerdown', e => { e.preventDefault(); swing(); });
+
+  window.addEventListener('keydown', e => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { move(-1); e.preventDefault(); }
+    else if (e.code === 'ArrowRight' || e.code === 'KeyD') { move(1); e.preventDefault(); }
+    else if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault();
+      if (!e.repeat) swing();
+    }
+  });
+
+  document.getElementById('startBtn').addEventListener('click', () => {
+    document.getElementById('title').classList.add('hidden');
+    newGame();
+  });
+  document.getElementById('againBtn').addEventListener('click', () => {
+    document.getElementById('over').classList.add('hidden');
+    newGame();
+  });
+
+  // ---- ループ ----
+  let last = now();
+  function loop() {
+    const t = now();
+    const dt = Math.min(0.05, (t - last) / 1000);
+    last = t;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
