@@ -45,7 +45,7 @@
   <div id="title" class="overlay">
     <h1>野球盤 <span>絶対振って！</span></h1>
     <div class="rules">
-      ・あなたはバッター。<b>3イニング</b>でたくさん点を取ろう（チェンジなし）<br>
+      ・あなたはバッター。<b>3イニング</b>でたくさん点を取ろう（守備はなし）<br>
       ・<b>ボール判定はなし！</b> 見逃しは全部ストライク。とにかく振れ！<br>
       ・投球前の<b>2秒間</b>で ◀ ▶ でミート位置を合わせる<br>
       ・キャッチャーの<b>ミット</b>が狙い。カーブは右、シュートは左に曲がる<br>
@@ -53,7 +53,7 @@
       ・<b>ゴロ</b>：穴に落ちたらアウト、止まったらヒット<br>
       ・<b>フライ</b>：穴に落ちたらアウト、フェンス直撃で二塁打（10%で三塁打）<br>
       ・<b>ホームラン</b>：ミート位置もタイミングも<b>90%以上</b>一致！<br>
-      ・3アウトで<b>相手の得点ルーレット</b>（0〜5点）。スイングボタンで止めよう<br>
+      ・3アウトで<b>相手の得点ルーレット</b>（0〜3点・同点・同点+1）。スイングボタンで止めよう<br>
       ・キーボード：← → で移動、スペースでスイング
     </div>
     <button id="startBtn" class="btn start">プレイボール！</button>
@@ -139,7 +139,7 @@
     S.swingAnim = -1;
     if (S.newInning) {
       S.msg = `${S.inning}回の攻撃！`;
-      S.sub = 'チェンジなし！ひたすら打て！';
+      S.sub = '守備はなし！ひたすら打て！';
       S.newInning = false;
     } else {
       S.msg = pick(AIM_TAUNTS);
@@ -284,6 +284,16 @@
   // ---- 相手チームの得点ルーレット（0〜5点） ----
   const RL_SEG = Math.PI / 3;  // 6等分
   const RL_COLORS = ['#3a7bd5', '#2fae66', '#e5b52d', '#e8873a', '#e0533d', '#b03ac9'];
+  // 0〜3点、同点（追いつく）、同点+1（1点リード）
+  const RL_ITEMS = [
+    { label: '0', sub: '点' }, { label: '1', sub: '点' }, { label: '2', sub: '点' }, { label: '3', sub: '点' },
+    { label: '同点', sub: '' }, { label: '同点', sub: '+1' },
+  ];
+  function roulettePoints(i) {
+    const gap = Math.max(0, S.runs - S.opp);   // 相手がすでに並んでいる/リードしていれば同点分は0点
+    if (i <= 3) return i;
+    return i === 4 ? gap : gap + 1;
+  }
 
   function startRoulette() {
     S.phase = 'roulette';
@@ -313,13 +323,17 @@
     if (!rl.stopping) return;
     rl.omega = Math.max(0, rl.omega - rl.decel * dt);
     if (rl.omega === 0 && rl.result === null) {
-      const pts = rouletteIndex(rl.ang);
-      rl.result = pts;
+      const idx = rouletteIndex(rl.ang);
+      const pts = roulettePoints(idx);
+      rl.result = idx;
       S.opp += pts;
       S.oppLine[S.inning - 1] = pts;
       S.rouletteDone = true;
       setSwingLabel(false);
-      const msg = pts === 0 ? '相手は0点！ナイス！' : pts >= 4 ? `相手に${pts}点…痛い！` : `相手に${pts}点`;
+      let msg;
+      if (idx === 4) msg = pts ? `同点に追いつかれた！（+${pts}点）` : '「同点」…でも相手は0点！';
+      else if (idx === 5) msg = S.opp - pts >= S.runs ? `相手にさらに1点…（+${pts}点）` : '逆転された！';
+      else msg = pts === 0 ? '相手は0点！ナイス！' : pts >= 3 ? `相手に${pts}点…痛い！` : `相手に${pts}点`;
       endPlay(msg, `${S.runs} - ${S.opp}（自分 - 相手）`, 2200);
     }
   }
@@ -516,11 +530,12 @@
       ctx.save();
       ctx.translate(cx + Math.cos(am) * r * 0.66, cy + Math.sin(am) * r * 0.66);
       ctx.rotate(am + Math.PI / 2);
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 34px sans-serif';
+      const item = RL_ITEMS[i];
+      ctx.fillStyle = '#fff'; ctx.font = `bold ${item.label.length > 1 ? 24 : 34}px sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(i), 0, 0);
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText('点', 0, 22);
+      ctx.fillText(item.label, 0, 0);
+      ctx.font = `bold ${item.sub === '+1' ? 18 : 12}px sans-serif`;
+      ctx.fillText(item.sub, 0, item.sub === '+1' ? 24 : 22);
       ctx.restore();
     }
     ctx.beginPath(); ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
@@ -667,16 +682,20 @@
     ctx.beginPath(); ctx.arc(bx, by, 6, 0, Math.PI * 2); ctx.fill();
 
     // バット
-    let ang = 55;
+    // 構え(55°)と振り切り(-65°)では0.5倍、ミートポイント(0°=真横)で1倍の長さ
+    const BAT_START = 55, BAT_END = -65, BAT_LEN = 120;
+    let ang = BAT_START;
     if (S.swingAnim >= 0) {
       const k = 1 - Math.pow(1 - S.swingAnim, 3);
-      ang = 55 + (-65 - 55) * k;
+      ang = BAT_START + (BAT_END - BAT_START) * k;
     }
+    const toMeet = ang >= 0 ? ang / BAT_START : ang / BAT_END;  // 0=ミートポイント, 1=端
+    const len = BAT_LEN * (1 - 0.5 * toMeet);
     const pv = { x: bx + 8, y: by - 2 };
     ctx.strokeStyle = '#d9a35b'; ctx.lineCap = 'round';
     ctx.lineWidth = 7;
     ctx.beginPath(); ctx.moveTo(pv.x, pv.y);
-    ctx.lineTo(pv.x + Math.cos(ang * D2R) * 120, pv.y + Math.sin(ang * D2R) * 120); ctx.stroke();
+    ctx.lineTo(pv.x + Math.cos(ang * D2R) * len, pv.y + Math.sin(ang * D2R) * len); ctx.stroke();
     ctx.lineCap = 'butt';
 
     // ミートカーソル
@@ -854,7 +873,8 @@
     draw();
     requestAnimationFrame(loop);
   }
-  requestAnimationFrame(loop);})();
+  requestAnimationFrame(loop);
+})();
 </script>
 </body>
 </html>
